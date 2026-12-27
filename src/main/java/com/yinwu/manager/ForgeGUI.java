@@ -42,6 +42,32 @@ public class ForgeGUI {
     private static final int PREVIEW_SLOT_ADJUSTER = 11;
     private static final int STATUS_SLOT = 16;
 
+    // 单独保存每次打开时的槽位，防止重载后覆盖玩家已放入的物品。
+    private static final class Layout implements org.bukkit.inventory.InventoryHolder {
+        final int equipment, core, adjuster, forge;
+        private Inventory inventory;
+
+        Layout(MaterialConfig config) {
+            equipment = config.getSlotEquipment();
+            core = config.getSlotCore();
+            adjuster = config.getSlotAdjuster();
+            forge = config.getSlotForge();
+        }
+
+        boolean valid() {
+            var used = new java.util.HashSet<>(List.of(4, PREVIEW_SLOT_EQUIP, PREVIEW_SLOT_CORE,
+                PREVIEW_SLOT_ADJUSTER, STATUS_SLOT));
+            for (int slot : new int[]{equipment, core, adjuster, forge}) {
+                if (slot < 0 || slot >= GUI_SIZE || !used.add(slot)) return false;
+            }
+            return true;
+        }
+
+        @Override public Inventory getInventory() { return inventory; }
+    }
+
+    private static Layout layout(Inventory inv) { return (Layout) inv.getHolder(); }
+
     public ForgeGUI(YinwuForgePlugin plugin, MaterialConfig materialConfig,
                     ForgeManager forgeManager, AltarManager altarManager,
                     ConfigManager configManager) {
@@ -134,9 +160,9 @@ public class ForgeGUI {
         rotationIndex++;
         Inventory inv = openGUIs.get(player.getUniqueId());
         if (inv == null) return;
-        int equipSlot = materialConfig.getSlotEquipment();
-        int coreSlot = materialConfig.getSlotCore();
-        int adjusterSlot = materialConfig.getSlotAdjuster();
+        int equipSlot = layout(inv).equipment;
+        int coreSlot = layout(inv).core;
+        int adjusterSlot = layout(inv).adjuster;
         ItemStack equip = inv.getItem(equipSlot);
         ItemStack core = inv.getItem(coreSlot);
         ItemStack adjuster = inv.getItem(adjusterSlot);
@@ -164,17 +190,24 @@ public class ForgeGUI {
     }
 
     public void openForgeGUI(Player player) {
-        Inventory inv = Bukkit.createInventory(null, GUI_SIZE, materialConfig.getGuiTitle());
+        Layout layout = new Layout(materialConfig);
+        if (!layout.valid()) {
+            player.sendMessage(ChatColor.RED + "锻造槽位配置错误，请联系管理员检查 forge-gui。");
+            return;
+        }
+        Inventory inv = Bukkit.createInventory(layout, GUI_SIZE, materialConfig.getGuiTitle());
+        layout.inventory = inv;
         initGUI(inv);
-        player.openInventory(inv);
-        openGUIs.put(player.getUniqueId(), inv);
+        if (player.openInventory(inv) != null && player.getOpenInventory().getTopInventory().getHolder() == layout) {
+            openGUIs.put(player.getUniqueId(), inv);
+        }
     }
 
     private void initGUI(Inventory inv) {
         rotationIndex++;
-        int equipSlot = materialConfig.getSlotEquipment();
-        int coreSlot = materialConfig.getSlotCore();
-        int adjusterSlot = materialConfig.getSlotAdjuster();
+        int equipSlot = layout(inv).equipment;
+        int coreSlot = layout(inv).core;
+        int adjusterSlot = layout(inv).adjuster;
 
         // 金色主题：顶部/底部橙色装饰条，中间灰色背景
         ItemStack orange = createPane(Material.ORANGE_STAINED_GLASS_PANE);
@@ -191,7 +224,7 @@ public class ForgeGUI {
         setPreviewItem(inv, PREVIEW_SLOT_CORE, corePreviews);
         setPreviewItem(inv, PREVIEW_SLOT_ADJUSTER, adjusterPreviews);
 
-        inv.setItem(materialConfig.getSlotForge(), createForgeButton());
+        inv.setItem(layout(inv).forge, createForgeButton());
         setNeutralStatus(inv);
 
         updateRateDisplay(inv, null, 0, 0, 0);
@@ -227,10 +260,10 @@ public class ForgeGUI {
 
     /** 三个输入槽任一放错 → 整个 GUI 填充物变屏障方块，标注错误位置 */
     private void refreshValidationState(Player player, Inventory inv) {
-        int equipSlot = materialConfig.getSlotEquipment();
-        int coreSlot = materialConfig.getSlotCore();
-        int adjusterSlot = materialConfig.getSlotAdjuster();
-        int forgeSlot = materialConfig.getSlotForge();
+        int equipSlot = layout(inv).equipment;
+        int coreSlot = layout(inv).core;
+        int adjusterSlot = layout(inv).adjuster;
+        int forgeSlot = layout(inv).forge;
 
         String error = null;
         ItemStack equip = inv.getItem(equipSlot);
@@ -305,7 +338,7 @@ public class ForgeGUI {
     private void updateRateDisplay(Inventory inv, String adjusterCategory, double altarSuccessBonus,
                                     double altarFailReduction, double resonateBonus) {
         boolean potionForge = false;
-        ItemStack core = inv.getItem(materialConfig.getSlotCore());
+        ItemStack core = inv.getItem(layout(inv).core);
         if (core != null && core.getType() != Material.AIR) {
             potionForge = materialConfig.isPotionMaterial(core);
         }
@@ -409,22 +442,23 @@ public class ForgeGUI {
 
     public void handleClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
-        if (!openGUIs.containsKey(player.getUniqueId())) return;
-        if (!event.getView().getTitle().equals(materialConfig.getGuiTitle())) return;
-
-        int slot = event.getRawSlot();
         Inventory inv = openGUIs.get(player.getUniqueId());
-        if (inv == null) return;
+        if (inv == null || event.getView().getTopInventory().getHolder() != inv.getHolder()) return;
+        if (event.getAction() == org.bukkit.event.inventory.InventoryAction.COLLECT_TO_CURSOR) {
+            event.setCancelled(true);
+            return;
+        }
+        int slot = event.getRawSlot();
 
         if (slot >= 0 && slot < GUI_SIZE) {
-            int equipSlot = materialConfig.getSlotEquipment();
-            int coreSlot = materialConfig.getSlotCore();
-            int adjusterSlot = materialConfig.getSlotAdjuster();
-            int forgeSlot = materialConfig.getSlotForge();
+            int equipSlot = layout(inv).equipment;
+            int coreSlot = layout(inv).core;
+            int adjusterSlot = layout(inv).adjuster;
+            int forgeSlot = layout(inv).forge;
 
             if (slot == forgeSlot) {
                 event.setCancelled(true);
-                performForge(player);
+                if (event.isLeftClick() || event.isRightClick()) performForge(player);
                 return;
             }
 
@@ -459,11 +493,8 @@ public class ForgeGUI {
                         }
                         event.getView().setCursor(taken);
                     } else if (click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT) {
-                        Map<Integer, ItemStack> leftover = player.getInventory().addItem(slotItem.clone());
-                        for (ItemStack left : leftover.values()) {
-                            player.getWorld().dropItemNaturally(player.getLocation(), left);
-                        }
                         inv.setItem(slot, null);
+                        returnItems(player, slotItem);
                     } else {
                         event.getView().setCursor(slotItem.clone());
                         inv.setItem(slot, null);
@@ -487,16 +518,26 @@ public class ForgeGUI {
             }
 
             event.setCancelled(true);
-        } else {
-            ClickType click = event.getClick();
-            if (click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT) {
-                rotationIndex++;
-                // shift 点击的物品转移在事件后才完成，延迟一拍再校验
-                player.getScheduler().runDelayed(plugin, (task) -> {
-                    refreshRateDisplay(player);
-                    refreshValidationState(player, inv);
-                }, null, 1L);
-            }
+        } else if (slot >= GUI_SIZE && event.isShiftClick()) {
+            // 只允许移入三个真实输入格，不能与展示格中的同类物品合并。
+            event.setCancelled(true);
+            ItemStack input = event.getCurrentItem();
+            if (input == null || input.getType().isAir()) return;
+            Layout slots = layout(inv);
+            int dest;
+            if (materialConfig.isConcentratedMaterial(input)) {
+                if (materialConfig.isStrengthMaterial(input) || materialConfig.isPotionMaterial(input)) dest = slots.core;
+                else if (materialConfig.isAdjusterMaterial(input)) dest = slots.adjuster;
+                else return;
+            } else if (forgeManager.isForgeable(input) && input.getAmount() == 1) {
+                dest = slots.equipment;
+            } else return;
+            ItemStack existing = inv.getItem(dest);
+            if (existing != null && !existing.getType().isAir()) return;
+            inv.setItem(dest, input.clone());
+            event.setCurrentItem(null);
+            refreshValidationState(player, inv);
+            refreshRateDisplay(player);
         }
     }
 
@@ -504,9 +545,9 @@ public class ForgeGUI {
         Inventory inv = openGUIs.get(player.getUniqueId());
         if (inv == null) return;
 
-        int equipSlot = materialConfig.getSlotEquipment();
-        int coreSlot = materialConfig.getSlotCore();
-        int adjusterSlot = materialConfig.getSlotAdjuster();
+        int equipSlot = layout(inv).equipment;
+        int coreSlot = layout(inv).core;
+        int adjusterSlot = layout(inv).adjuster;
         ItemStack equip = inv.getItem(equipSlot);
         ItemStack core = inv.getItem(coreSlot);
         ItemStack adj = inv.getItem(adjusterSlot);
@@ -520,7 +561,7 @@ public class ForgeGUI {
             setPreviewItem(inv, PREVIEW_SLOT_ADJUSTER, adjusterPreviews);
         }
 
-        ItemStack adjuster = inv.getItem(materialConfig.getSlotAdjuster());
+        ItemStack adjuster = inv.getItem(layout(inv).adjuster);
         String category = null;
         if (adjuster != null && adjuster.getType() != Material.AIR) {
             String cat = materialConfig.getCategory(adjuster);
@@ -554,12 +595,17 @@ public class ForgeGUI {
             return;
         }
 
-        ItemStack equipment = inv.getItem(materialConfig.getSlotEquipment());
-        ItemStack strengthMat = inv.getItem(materialConfig.getSlotCore());
-        ItemStack adjusterMat = inv.getItem(materialConfig.getSlotAdjuster());
+        ItemStack equipment = inv.getItem(layout(inv).equipment);
+        ItemStack strengthMat = inv.getItem(layout(inv).core);
+        ItemStack adjusterMat = inv.getItem(layout(inv).adjuster);
 
         if (equipment == null || equipment.getType() == Material.AIR) {
             showError(player, inv, "请在第1格放入要锻造的装备！");
+            return;
+        }
+
+        if (equipment.getAmount() != 1 || !forgeManager.isForgeable(equipment)) {
+            showError(player, inv, "请放入单件可锻造的装备！");
             return;
         }
 
@@ -598,6 +644,10 @@ public class ForgeGUI {
         String category = materialConfig.getCategory(strengthMat);
         String expectedEquipType = materialConfig.getCategoryEquipmentType(category);
 
+        if (!potionForge && expectedEquipType == null) {
+            showError(player, inv, "该材料未配置适用装备类型！");
+            return;
+        }
         if (!potionForge && !forgeManager.isEquipmentTypeMatch(equipment, expectedEquipType)) {
             String typeName = switch (expectedEquipType) {
                 case "armor" -> "盔甲";
@@ -638,13 +688,6 @@ public class ForgeGUI {
                 adjustSuccessPenalty = ca.successPenalty;
             }
         }
-        final String finalAdjCategory = adjusterCategory;
-
-        ItemStack equipmentClone = equipment.clone();
-        inv.setItem(materialConfig.getSlotEquipment(), null);
-        inv.setItem(materialConfig.getSlotCore(), consumeOne(strengthMat));
-        inv.setItem(materialConfig.getSlotAdjuster(), adjusterMat != null && adjusterMat.getType() != Material.AIR ? consumeOne(adjusterMat) : null);
-        refreshGUI(inv);
 
         double netSuccessBonus = adjustSuccessBonus - adjustSuccessPenalty;
         double netDestroyReduction = adjustDestroyReduction - adjustDestroyBonus;
@@ -662,32 +705,24 @@ public class ForgeGUI {
                 String.format("%.0f", resonateForgeBonus(resonateLevel)) + "%");
         }
 
-        final double finalSuccessBonus = netSuccessBonus;
-        final double finalDestroyReduction = netDestroyReduction;
-
-        player.getScheduler().run(plugin, (task) -> {
-            ForgeResult result = potionForge
-                ? forgeManager.executePotionForge(player, equipmentClone, finalSuccessBonus, finalDestroyReduction)
-                : forgeManager.executeCategoryForge(player, equipmentClone, null,
-                    adjusterMat, finalAdjCategory, finalSuccessBonus, finalDestroyReduction);
-
-            if (result != null && altarManager != null) {
-                altarManager.playForgeEffects(player, result);
-            }
-
-            if (result != ForgeResult.EQUIPMENT_DESTROYED) {
-                Map<Integer, ItemStack> leftover = player.getInventory().addItem(equipmentClone);
-                for (ItemStack left : leftover.values()) {
-                    player.getWorld().dropItemNaturally(player.getLocation(), left);
-                }
-            }
-
-            refreshGUI(inv);
-            if (result != null) {
-                showResult(player, inv, result);
-            }
-            forgeManager.setCooldown(player);
-        }, null);
+        // 当前点击已取消，正处在玩家线程。在副本上结算，确认结果后才扣除输入。
+        ItemStack equipmentClone = equipment.clone();
+        ForgeResult result = potionForge
+            ? forgeManager.executePotionForge(player, equipmentClone, netSuccessBonus, netDestroyReduction)
+            : forgeManager.executeCategoryForge(player, equipmentClone, strengthMat.clone(),
+                adjusterMat == null ? null : adjusterMat.clone(), adjusterCategory, netSuccessBonus, netDestroyReduction);
+        if (result == null) {
+            showError(player, inv, "本次未完成锻造，材料未消耗。");
+            return;
+        }
+        Layout slots = layout(inv);
+        inv.setItem(slots.equipment, null);
+        inv.setItem(slots.core, consumeOne(strengthMat));
+        inv.setItem(slots.adjuster, consumeOne(adjusterMat));
+        if (result != ForgeResult.EQUIPMENT_DESTROYED) returnItems(player, equipmentClone);
+        refreshGUI(inv);
+        showResult(player, inv, result);
+        if (altarManager != null) altarManager.playForgeEffects(player, result);
     }
 
     private void refreshGUI(Inventory inv) {
@@ -696,11 +731,24 @@ public class ForgeGUI {
 
     public void closeGUI(Player player) {
         Inventory inv = openGUIs.remove(player.getUniqueId());
-        if (inv != null) {
-            returnItems(player, inv.getItem(materialConfig.getSlotEquipment()));
-            returnItems(player, inv.getItem(materialConfig.getSlotCore()));
-            returnItems(player, inv.getItem(materialConfig.getSlotAdjuster()));
-            player.closeInventory();
+        if (inv == null) return;
+        Layout slots = layout(inv);
+        for (int slot : new int[]{slots.equipment, slots.core, slots.adjuster}) {
+            ItemStack item = inv.getItem(slot);
+            inv.setItem(slot, null);
+            returnItems(player, item);
+        }
+    }
+
+    public void handleDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        Inventory inv = openGUIs.get(event.getWhoClicked().getUniqueId());
+        if (inv == null || event.getView().getTopInventory().getHolder() != inv.getHolder()) return;
+        Layout slots = layout(inv);
+        for (int slot : event.getRawSlots()) {
+            if (slot < GUI_SIZE && slot != slots.equipment && slot != slots.core && slot != slots.adjuster) {
+                event.setCancelled(true);
+                return;
+            }
         }
     }
 
@@ -718,6 +766,11 @@ public class ForgeGUI {
         if (item.getAmount() <= 1) return null;
         item.setAmount(item.getAmount() - 1);
         return item;
+    }
+
+    public boolean isCurrent(Player player, Inventory inventory) {
+        Inventory open = openGUIs.get(player.getUniqueId());
+        return open != null && open.getHolder() == inventory.getHolder();
     }
 
     public boolean isOpenGUI(Player player) {
@@ -740,10 +793,10 @@ public class ForgeGUI {
         for (Map.Entry<UUID, Inventory> entry : openGUIs.entrySet()) {
             Player player = Bukkit.getPlayer(entry.getKey());
             if (player != null && player.isOnline()) {
-                Inventory inv = entry.getValue();
-                returnItems(player, inv.getItem(materialConfig.getSlotEquipment()));
-                returnItems(player, inv.getItem(materialConfig.getSlotCore()));
-                returnItems(player, inv.getItem(materialConfig.getSlotAdjuster()));
+                closeGUI(player);
+                if (player.getOpenInventory().getTopInventory().getHolder() == entry.getValue().getHolder()) {
+                    player.closeInventory();
+                }
             }
         }
         openGUIs.clear();

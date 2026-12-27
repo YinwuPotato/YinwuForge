@@ -1,18 +1,26 @@
 # YinwuForge · 自定义锻造
 
-**v1.2.3** · [下载最新版](https://github.com/YinwuPotato/YinwuForge/releases/latest) · Java 21 · Paper / Folia · [LGPL-3.0](LICENSE)
+**v1.2.4** · [下载 YinwuForge-1.2.4.jar](https://github.com/YinwuPotato/YinwuForge/releases/download/v1.2.4/YinwuForge-1.2.4.jar) · [最新发布](https://github.com/YinwuPotato/YinwuForge/releases/latest) · Java 21 · Paper / Folia 1.21.8 · [LGPL-3.0](LICENSE)
 
 玩家在锻造祭坛上为装备附加药水效果、强化属性。击杀怪物或挖掘方块可获得浓缩材料，使用 `/yf gui` 查看材料用途。
 
+## v1.2.4 更新 · 锻造材料与界面保护
+
+- 先检查单件装备、核心材料和适用类型，再用装备副本计算结果。未能完成结算时保留输入，正常的锻造失败或装备损毁仍遵循原有规则。
+- Shift 点击只会向对应的空输入格移动物品。拖动和双击收集无法取走展示物品。
+- 每次打开界面时记录槽位。重载配置后，已打开的界面按原位置归还物品，避免关闭与退出重复返还。
+
+修改过 `forge-gui` 的服主请检查四个槽位是否互不重叠。可用编号为 0–26，编号 4、9、10、11 和 16 由界面占用。默认配置无需调整。
+
 ## 快速开始
 
-1. 将 `YinwuForge-1.2.3.jar` 放入 `plugins/` 目录
+1. 将 `YinwuForge-1.2.4.jar` 放入 `plugins/` 目录
 2. 重启服务器
 3. 搭建**锻造祭坛**结构（见下方结构图）
 4. 右键祭坛中心（锻造台）→ 打开**锻造GUI**
-5. 放入装备 + 对应核心材料（可选放入概率调整材料）→ 点击锻造！
+5. 放入一件装备和对应核心材料，可额外放入概率调整材料。核对显示的概率后点击锻造。
 
-发布包已包含 YinwuPluginLib。安装 [YinwuEnchant](https://github.com/YinwuPotato/YinwuEnchant) 后，锻造成功或得到极品时还可附加自定义附魔。
+发布包内含 [YinwuPluginLib 1.0.4](https://github.com/YinwuPotato/YinwuPluginLib)，无需单独安装共享库。安装 [YinwuEnchant](https://github.com/YinwuPotato/YinwuEnchant) 后，锻造成功或得到极品时还可附加自定义附魔。
 
 ## 锻造祭坛结构
 
@@ -118,11 +126,12 @@ YinwuForge
 
 ## 更新日志
 
-### v1.2.3 本次构建
-- 新增 `MaterialDropManager`：材料掉落管理（击杀怪物 / 挖掘对应方块低概率额外掉落浓缩材料，无需 MythicMobs）
-- 同步更新命令处理与配置
+### v1.2.4
+- 校验槽位和材料，按当前界面结算锻造并归还余量。
 
 ### v1.2.3
+- 新增 `MaterialDropManager`：材料掉落管理（击杀怪物 / 挖掘对应方块低概率额外掉落浓缩材料，无需 MythicMobs）
+- 同步更新命令处理与配置
 - 命令统一、材料一览 GUI、ForgeGUI 美化
 - 锻造 lore 显示攻速/伤害**有效值**（原版 tooltip 只显示修饰符原始值）
 - 修复下界合金剑基础伤害
@@ -144,21 +153,21 @@ YinwuForge
 
 使用 JDK 21 和 Maven 3.9，按 Paper API 1.21.8 编译。仓库内的 [父 POM](parent/pom.xml) 管理编译和打包配置。
 
-首次构建，请先将 [YinwuPluginLib 1.0.3](https://github.com/YinwuPotato/YinwuPluginLib) 和它的父 POM 安装到本地 Maven 仓库。已有对应版本时可直接执行第二组命令。
+首次构建，请先将 [YinwuPluginLib 1.0.4](https://github.com/YinwuPotato/YinwuPluginLib) 和它的父 POM 安装到本地 Maven 仓库。已有对应版本时可直接执行第二组命令。
 
 ```bash
-git clone https://github.com/YinwuPotato/YinwuPluginLib.git
+git clone --branch v1.0.4 --depth 1 https://github.com/YinwuPotato/YinwuPluginLib.git
 cd YinwuPluginLib
 mvn -N -f parent/pom.xml install
 mvn clean install
 cd ..
 
-git clone https://github.com/YinwuPotato/YinwuForge.git
+git clone --branch v1.2.4 --depth 1 https://github.com/YinwuPotato/YinwuForge.git
 cd YinwuForge
 mvn clean package
 ```
 
-生成的文件为 `target/YinwuForge-1.2.3.jar`。请使用完整 JAR，`original-` 开头的文件不包含运行库。
+生成的文件为 `target/YinwuForge-1.2.4.jar`。请使用完整 JAR，`original-` 开头的文件不包含运行库。
 
 ## 相关链接
 

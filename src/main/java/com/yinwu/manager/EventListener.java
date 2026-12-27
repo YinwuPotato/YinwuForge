@@ -160,7 +160,7 @@ public class EventListener implements Listener {
     @EventHandler
     public void onInventoryClose(InventoryCloseEvent event) {
         if (!(event.getPlayer() instanceof Player player)) return;
-        if (forgeGUI != null) {
+        if (forgeGUI != null && event.getInventory().getHolder() != null && forgeGUI.isCurrent(player, event.getInventory())) {
             forgeGUI.closeGUI(player);
         }
         if (materialGUI != null) {
@@ -171,7 +171,12 @@ public class EventListener implements Listener {
     /**
      * 监听库存点击事件（装备穿戴/脱下 + GUI锻造点击）
      */
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
+    public void onInventoryDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (forgeGUI != null) forgeGUI.handleDrag(event);
+    }
+
+    @EventHandler(ignoreCancelled = true)
     public void onInventoryClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
