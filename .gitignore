@@ -1,12 +1,12 @@
-target/
-.idea/
+/target/
+/.idea/
 *.iml
-*.class
-.vscode/
-.lingma/
+/.vscode/
+/.classpath
+/.project
+/.settings/
 *.log
-*.stackdump
-dependency-reduced-pom.xml
-
-### 构建/运行产物（统一补充）###
 *.jar
+/dependency-reduced-pom.xml
+.DS_Store
+Thumbs.db

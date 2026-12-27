@@ -38,12 +38,23 @@
                     <exclude>*.yml</exclude>
                 </excludes>
             </resource>
+            <resource>
+                <directory>${project.basedir}</directory>
+                <targetPath>META-INF/licenses/${project.artifactId}</targetPath>
+                <includes>
+                    <include>LICENSE</include>
+                    <include>COPYING</include>
+                </includes>
+            </resource>
         </resources>
 
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <fork>true</fork>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
